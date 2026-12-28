@@ -3,10 +3,10 @@ import { t, html } from './util.js';
 // Every published article, newest first. Each lives at /research/<slug>/.
 export const ARTICLES = [
   {
-    slug: 'attention-drift',
+    slug: 'december-2026',
     date: '2026-12-28',
-    title: ['Does looking inside a model mean we understand it?', '看见模型内部，就算理解它了吗？'],
-    summary: ['A model’s written reasoning can leave things out, so we looked inside. Watching ten attention heads and watching all 160 gave opposite answers. At the end of 2026, how much do we really understand?', '模型写下的推理未必说全了，于是我们去看它的内部。盯着十个注意力头，和看完全部 160 个，答案正好相反。2026 年底，我们离真正理解模型还有多远？'],
+    title: ['December 2026: interpretability changes course', '2026 年 12 月：可解释性的转向'],
+    summary: ['Reading a model’s written reasoning is getting less dependable, the field’s favourite tool has lost its central place, and researchers are asking what counts as understanding. What changed, and where it leads.', '读模型写下的推理越来越靠不住，最看重的工具从中心退了下来，研究者开始追问怎样才算理解。变了什么，又通向哪里。'],
   },
   {
     slug: 'self-explain',
