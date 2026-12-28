@@ -5,8 +5,8 @@ export const ARTICLES = [
   {
     slug: 'attention-drift',
     date: '2026-12-28',
-    title: ['Can you see a model lose focus before it obeys?', '能在模型听从错误指令之前，看见它走神吗？'],
-    summary: ['Hide a stray instruction in a document and a few parts of the model stop looking at the job they were given, before the first word is written. We measured it on two open models, one that obeyed and one that did not.', '在文档里藏一句多余的指令，模型还没写出第一个字，内部就有几个部件不再看自己该做的事。我们在两个开源模型上测了这种走神：一个照做了，另一个没有。'],
+    title: ['Does looking inside a model mean we understand it?', '看见模型内部，就算理解它了吗？'],
+    summary: ['A model’s written reasoning can leave things out, so we looked inside. Watching ten attention heads and watching all 160 gave opposite answers. At the end of 2026, how much do we really understand?', '模型写下的推理未必说全了，于是我们去看它的内部。盯着十个注意力头，和看完全部 160 个，答案正好相反。2026 年底，我们离真正理解模型还有多远？'],
   },
   {
     slug: 'self-explain',
