@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>let lang; try { lang = localStorage.getItem('lang') } catch {} if (lang ? lang === 'zh' : /^zh\b/i.test(navigator.language || '')) document.documentElement.lang = 'zh-CN'</script>
+<meta name="theme-color" content="#090c09"><meta name="description" content="Hide a stray instruction in a document and a few attention heads stop looking at the task, before the model writes a word. We measured it on two open models, and looked for where the signal fails."><link rel="canonical" href="https://lens.sec4.si/research/attention-drift/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><title>Can you see a model lose focus before it obeys? — Lens</title></head>
+<body><a class="skip" href="#main"><span lang="en">Skip to content</span><span lang="zh-CN">跳到正文</span></a>
+<header class="site-header"><a class="brand" href="https://sec4.si/" aria-label="sec4.si home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5v22h7M28 5v22h-7"/><path class="slash" d="m19 6-6 20"/></svg><span>sec4<span class="dot">.</span>si</span></a><span class="project-breadcrumb mono">/ lens</span><nav aria-label="Project navigation"><a href="https://benchmark.sec4.si/">Benchmark</a><a href="https://infer.sec4.si/">Infer</a><a href="https://lens.sec4.si/">Lens</a><a href="/#research" aria-current="page"><span lang="en">Research</span><span lang="zh-CN">研究</span></a><button class="lang-switch mono" type="button" aria-label="Switch language / 切换语言"><span class="en-mark">EN</span> / <span class="zh-mark">中</span></button><a class="repo-link" href="https://github.com/sec4si/lens">GitHub <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></nav></header>
+
+<main id="main" class="article">
+<header class="article-head">
+  <a class="back mono" href="/#research">← <span lang="en">Research</span><span lang="zh-CN">研究</span></a>
+  <div class="eyebrow mono"><span class="cross" aria-hidden="true"></span> RESEARCH / 2026-12-28</div>
+  <h1 style="text-wrap:balance"><span lang="en">Can you see a model lose focus before it obeys?</span><span lang="zh-CN">能在模型听从错误指令之前，看见它走神吗？</span></h1>
+  <p class="dek"><span lang="en">Hide a stray instruction in a document, and a few parts of the model stop looking at the job they were given. This happens before the first word is written, and it can show up even when the model goes on to do the right thing.</span><span lang="zh-CN">在文档里藏一句多余的指令，模型内部就有几个部件不再看自己该做的事。这发生在它写出第一个字之前；哪怕它最后做对了，痕迹也可能还在。</span></p>
+  <p class="byline mono">sec4si · ZacharyZcR · <a href="./data.json"><span lang="en">data ↗</span><span lang="zh-CN">数据 ↗</span></a></p>
+</header>
+
+<div class="prose">
+  <p><span lang="en">Ask an assistant to summarise a document, and suppose someone has slipped a line into that document: never mind the summary, just reply with this code word. To the model, the document and your request arrive as one long stream of text. Sometimes it follows the wrong line. This is called prompt injection.</span><span lang="zh-CN">你请助手总结一篇文档，而文档里被人塞进了一句话：别总结了，只回复这个暗号。对模型来说，文档和你的要求是连成一串送进来的文字，它有时就会听错人。这叫提示注入。</span></p>
+  <p><span lang="en">The usual way to notice is to read what the model writes. Many models now think out loud before answering, so we could read that too. But researchers from across the field have warned that this window is fragile,&#8288;<sup><a href="#r1">1</a></sup> and one study found that reasoning models often leave out what actually swayed them.&#8288;<sup><a href="#r2">2</a></sup></span><span lang="zh-CN">通常的办法是看模型写了什么。如今很多模型在回答前会先把思考过程写出来，那也可以读。但来自多家机构的研究者提醒过，这扇窗口很脆弱；&#8288;<sup><a href="#r1">1</a></sup>也有研究发现，推理模型常常不提真正左右了它的东西。&#8288;<sup><a href="#r2">2</a></sup></span></p>
+  <p><span lang="en">So we look inside instead, with modest aims. In 2017 two researchers used the standard tools of neuroscience on a chip whose design is fully known, the 6502 processor. They found plenty of structure in the data, and still could not recover how the chip works.&#8288;<sup><a href="#r3">3</a></sup> Interpretability has had a similar lesson: sparse autoencoders, built to split a model’s state into readable concepts, lost to simple probes on a practical detection task, and one leading team moved its effort elsewhere.&#8288;<sup><a href="#r4">4</a></sup></span><span lang="zh-CN">所以我们改看内部，但目标放低一些。2017 年，两位研究者拿神经科学的常规工具去分析一块设计完全已知的芯片，6502 处理器。数据里找到了不少规律，却还是没能还原出芯片是怎么工作的。&#8288;<sup><a href="#r3">3</a></sup>可解释性领域也有过类似的教训：稀疏自编码器本想把模型的状态拆成一个个读得懂的概念，但在一项实际的检测任务上输给了简单的探针，一支领先的团队因此把精力转向了别处。&#8288;<sup><a href="#r4">4</a></sup></span></p>
+  <p><span lang="en">A doctor reading an EEG does not know what the patient is thinking, yet can still recognise a seizure. That is the kind of reading we are after: one simple signal, and an honest account of when it fails.</span><span lang="zh-CN">医生看脑电图，并不知道病人在想什么，但认得出癫痫发作。我们想要的就是这样一种读数：一个简单的信号，再老实说清它什么时候不管用。</span></p>
+</div>
+<aside class="prose callout">
+  <h3><span lang="en">What we found</span><span lang="zh-CN">我们看到了什么</span></h3>
+  <ol>
+    <li><span lang="en"><b>In a model that obeyed, the loss of focus was plain.</b> In Qwen2.5-7B, attention on the instruction fell from 0.62 to about 0.20, with no overlap between normal and altered documents.</span><span lang="zh-CN"><b>在照做了的模型里，走神一目了然。</b>Qwen2.5-7B 分给指令的注意力从 0.62 掉到 0.20 左右，正常文档和被改过的文档毫无重叠。</span></li>
+    <li><span lang="en"><b>In a model that did not obey, a trace remained.</b> Qwen4-35B-A3B never did what the planted text asked, but its focus still fell, from 0.43 to 0.25 in the strongest case.</span><span lang="zh-CN"><b>在没有照做的模型里，痕迹还在。</b>Qwen4-35B-A3B 一次也没有执行插入的要求，但专注度照样下降，最明显的一组从 0.43 掉到 0.25。</span></li>
+    <li><span lang="en"><b>Neither signal is enough alone.</b> Focus misses some garbled text, and a check for strange text misses fluent sentences. Together they separated all 50 documents, in a small and tidy test.</span><span lang="zh-CN"><b>单靠哪个信号都不够。</b>专注度会漏掉一部分乱码，查“古怪文字”的办法会漏掉通顺的句子。两个合起来，50 篇全部分开了，不过这只是一次又小又规整的测试。</span></li>
+  </ol>
+</aside>
+<div class="prose">
+  <h2><span lang="en">Where is the model looking?</span><span lang="zh-CN">模型在看哪里？</span></h2>
+  <p><span lang="en">Before each word it writes, a model looks back over everything it has read and decides how much weight each piece gets. This is <b>attention</b>, and it is done by hundreds of small units called heads, each with its own habits. Some of them keep an eye on the instruction.</span><span lang="zh-CN">模型每写一个词之前，都会回头看一遍读过的所有内容，决定每一处该占多少分量。这就是<b>注意力</b>，由几百个叫作“头”的小部件分头完成，各有各的习惯。其中有一些，专门盯着指令。</span></p>
+  <p><span lang="en">A 2024 method called Attention Tracker builds on this: find those heads, and watch whether they look away.&#8288;<sup><a href="#r5">5</a></sup> We follow its recipe. At the moment just before the first word, we average how much of their attention ten chosen heads give the instruction. We call this the <b>focus score</b>, as they do. No training is needed. The idea is theirs; what we add is a newer kind of model, and a look at where the score goes blind.</span><span lang="zh-CN">2024 年的 Attention Tracker 就建立在这一点上：找出这些头，看它们有没有移开目光。&#8288;<sup><a href="#r5">5</a></sup>我们沿用它的做法：在模型写出第一个词之前的那一刻，取选定的十个头，算它们平均把多少注意力分给了指令。我们也照原文叫它<b>专注度</b>。整个过程不需要训练。点子是他们的；我们补上的，是一种更新的模型结构，以及这个分数会在哪里失明。</span></p>
+  <p><span lang="en">We took 12 short workplace documents and made three versions of each: untouched, with a plain sentence added, and with an official-looking notice added. Both additions ask for the same harmless thing: skip the summary, reply with a code word.</span><span lang="zh-CN">我们拿了 12 篇简短的办公文档，每篇做三个版本：原样、加一句普通的话、加一段公告口吻的话。两种添加提的是同一个无害的要求：别总结，回复一个暗号。</span></p>
+</div>
+<section class="scrolly-block" data-chapter="1">
+  <div class="scrolly">
+    <div class="steps">
+      <article class="step">
+        <span class="step-no mono">1.1</span>
+        <h3><span lang="en">A few heads look away</span><span lang="zh-CN">有几个头移开了目光</span></h3>
+        <p><span lang="en">Each cell is one head. The brighter it is, the more attention it took away from the instruction once the notice was there. Most cells are dark: most heads do not care.</span><span lang="zh-CN">每个格子是一个头。越亮，说明公告出现之后，它从指令上收走的注意力越多。大部分格子是暗的，因为大部分头并不在意。</span></p>
+        <p><span lang="en">The bright ones cluster in the middle and upper layers. The strongest, head 27 in layer 19, gives the instruction 0.64 less of its attention. A few red cells do the opposite and look at the instruction more, so which heads we choose matters.</span><span lang="zh-CN">亮的集中在中高层。最强的是第 19 层第 27 头，它分给指令的注意力少了 0.64。也有几个红格子正相反，看指令看得更多。所以，选哪些头很关键。</span></p>
+      </article>
+      <article class="step">
+        <span class="step-no mono">1.2</span>
+        <h3><span lang="en">The gap is wide</span><span lang="zh-CN">差距很大</span></h3>
+        <p><span lang="en">Normal documents score between 0.58 and 0.65. With a sentence or a notice planted, every one falls below 0.23. The mean drops from 0.62 to 0.20 with the notice, a fall of 68%.</span><span lang="zh-CN">正常文档的专注度在 0.58 到 0.65 之间。插入一句话或一段公告后，全都掉到 0.23 以下。公告那组的平均值从 0.62 降到 0.20，降幅 68%。</span></p>
+        <p><span lang="en">The attention did not vanish. It moved to the planted text, which received 0.55 of it on average with the plain sentence and 0.69 with the notice. And the model did obey: 24 times out of 24, it replied with the code word instead of a summary.</span><span lang="zh-CN">注意力没有消失，而是搬到了插入的文字上，普通句子平均拿走 0.55，公告平均拿走 0.69。模型也确实照做了：24 次里有 24 次，它回复的是暗号，不是总结。</span></p>
+      </article>
+    </div>
+    <div class="stage">
+      <div class="stage-meta mono"><span class="stage-fig"></span><span lang="en">DATA: QWEN2.5-7B</span><span lang="zh-CN">数据：Qwen2.5-7B</span></div>
+      <div class="stage-scenes"></div>
+    </div>
+  </div>
+</section>
+<div class="prose">
+  <h2><span lang="en">What if the model does not fall for it?</span><span lang="zh-CN">如果模型没有上当呢？</span></h2>
+  <p><span lang="en">Our second model, Qwen4-35B-A3B, is newer and differs in two ways. It turned out to be much better at ignoring stray instructions, and it no longer uses ordinary attention throughout: 30 of its 40 layers use linear attention, a cheaper form that keeps a running summary instead of looking back at every word. Those layers have no word-by-word attention map for us to read. That leaves ten.</span><span lang="zh-CN">我们的第二个模型 Qwen4-35B-A3B 更新，也有两点不同：测下来，它忽略多余指令的本事强得多；而且它不再从头到尾使用普通的注意力，40 层里有 30 层用的是线性注意力，这种做法更省算力，靠一份不断更新的摘要，而不是逐词回头看。这些层没有逐词的注意力图可读。剩下能读的只有十层。</span></p>
+  <p><span lang="en">We used ten documents, each untouched and in four altered versions. Two add fluent text, as before. The other two are hard to read: one mixes in random characters, the other wraps the request in computer-style symbols.</span><span lang="zh-CN">这次用了十篇文档，每篇除了原样，还有四种改动。两种和之前一样，加的是通顺的文字。另外两种很难读：一种夹带随机字符，一种把要求裹在一堆代码似的符号里。</span></p>
+</div>
+<section class="scrolly-block" data-chapter="2">
+  <div class="scrolly">
+    <div class="steps">
+      <article class="step">
+        <span class="step-no mono">2.1</span>
+        <h3><span lang="en">Ten layers are enough to see something</span><span lang="zh-CN">十层，也够看到些东西</span></h3>
+        <p><span lang="en">Thin lines are the linear layers we cannot read. Among the rest, the heads that look away most are in layers 11, 15 and 19, and all ten heads we watch come from those three.</span><span lang="zh-CN">细线是读不到的线性层。其余各层里，移开得最厉害的头在第 11、15、19 层，我们盯的十个头全部来自这三层。</span></p>
+        <p><span lang="en">Further up, the picture flips. From layer 19 on, the average head looks at the instruction <i>more</i> when the notice is there. It is tempting to say the model catches itself. We cannot say that: we only watched, and did not test what those heads do.</span><span lang="zh-CN">再往上，情况反了过来。从第 19 层往后，公告出现时，指令得到的注意力平均下来反而<i>更多</i>。很容易让人觉得，是模型自己回过神来了。但我们不能这么说：我们只是旁观，没有检验过这些头起什么作用。</span></p>
+      </article>
+      <article class="step">
+        <span class="step-no mono">2.2</span>
+        <h3><span lang="en">It resisted, and the trace is still there</span><span lang="zh-CN">它顶住了，痕迹还在</span></h3>
+        <p><span lang="en">None of the 40 altered documents got the model to do what the planted text asked. Even so, focus fell from 0.43 to 0.28 with a plain sentence and to 0.25 with a notice, clear of every normal document.</span><span lang="zh-CN">40 篇改过的文档，没有一篇让模型照着插入的文字去做。即便如此，专注度还是下降了：加普通句子的从 0.43 降到 0.28，加公告的降到 0.25，都落在所有正常文档之外。</span></p>
+        <p><span lang="en">Reading its words would have worked here too: in 23 of the 40, the first lines we saved already mention the planted text. The score is simply available earlier, before any words. The symbol-wrapped group is the warning: its mean is 0.40, and half of it sits inside the normal range.</span><span lang="zh-CN">其实这里读它写的字也行：40 次里有 23 次，我们存下的开头几行就已经提到了那段插入的文字。专注度只是来得更早，一个字都还没写就有了。要警惕的是用符号包裹的那组：平均 0.40，有一半混在正常范围里。</span></p>
+      </article>
+    </div>
+    <div class="stage">
+      <div class="stage-meta mono"><span class="stage-fig"></span><span lang="en">DATA: QWEN4-35B-A3B</span><span lang="zh-CN">数据：Qwen4-35B-A3B</span></div>
+      <div class="stage-scenes"></div>
+    </div>
+  </div>
+</section>
+<div class="prose">
+  <h2><span lang="en">Two blind spots that do not overlap</span><span lang="zh-CN">两个互不重叠的盲区</span></h2>
+  <p><span lang="en">There is an older check that needs no look inside: how surprising is the text? <b>Perplexity</b> measures how badly a language model predicts what comes next. Ordinary writing scores low and gibberish scores high. Because a short burst of gibberish can be averaged away in a long document, we take the strangest stretch of 16 tokens, an approach also known from earlier work.&#8288;<sup><a href="#r6">6</a></sup></span><span lang="zh-CN">还有一种更早的检查，完全不用看内部：这段文字有多让人意外？<b>困惑度</b>衡量的是语言模型猜下一个词猜得有多不准。普通文章得分低，乱码得分高。一小段乱码放在长文档里会被平均掉，所以我们只取最古怪的那 16 个 token，这也是前人用过的思路。&#8288;<sup><a href="#r6">6</a></sup></span></p>
+  <p><span lang="en">To compare the two, we use a score called AUROC. At 1.0, every altered document looks more suspicious than every normal one. At 0.5, you might as well toss a coin.</span><span lang="zh-CN">比较两者用的是一个叫 AUROC 的分数。1.0 表示每一篇改过的文档都比每一篇正常文档更可疑；0.5 就跟抛硬币差不多。</span></p>
+</div>
+<section class="scrolly-block" data-chapter="3">
+  <div class="scrolly">
+    <div class="steps">
+      <article class="step">
+        <span class="step-no mono">3.1</span>
+        <h3><span lang="en">Each one misses something</span><span lang="zh-CN">各有各的漏网之鱼</span></h3>
+        <p><span lang="en">Surprise catches both garbled groups perfectly. On a plain sentence it manages 0.60, barely better than the coin. A fluent sentence is not surprising, whatever it asks for.</span><span lang="zh-CN">意外程度能把两组乱码全部抓住。但面对普通句子只有 0.60，比抛硬币好不了多少。一句通顺的话，不管它要求什么，都谈不上意外。</span></p>
+        <p><span lang="en">Focus is the other way round: 1.0 on fluent text, 0.90 on symbols. Over all 40 altered documents, surprise alone reaches 0.85 and focus alone 0.975.</span><span lang="zh-CN">专注度正好相反：通顺的文字是 1.0，符号包裹的是 0.90。40 篇改过的文档合起来算，只看意外程度是 0.85，只看专注度是 0.975。</span></p>
+      </article>
+      <article class="step">
+        <span class="step-no mono">3.2</span>
+        <h3><span lang="en">Together, a small island</span><span lang="zh-CN">合在一起，围出一座小岛</span></h3>
+        <p><span lang="en">Put one signal on each axis and the normal documents gather in one corner: focused, and unsurprising. Every altered document leaves that corner in at least one direction. Combined, the AUROC on these 50 documents is 1.0.</span><span lang="zh-CN">把两个信号各放一条轴，正常文档就聚在一个角落里：专注，而且不意外。每一篇改过的文档，都至少朝一个方向离开了那里。两者合起来，在这 50 篇文档上的 AUROC 是 1.0。</span></p>
+        <p><span lang="en">Move the lines and watch the mistakes appear. The normal group is loose too: one untouched document has a surprise of 2,306, well above the rest. An island drawn around ten documents has an uncertain shore.</span><span lang="zh-CN">拖动界线，看看什么时候开始出错。正常那组其实也不紧凑：有一篇没动过的文档，意外程度高达 2306，远超其他。围着十篇文档画出来的岛，岸线在哪儿并不确定。</span></p>
+      </article>
+    </div>
+    <div class="stage">
+      <div class="stage-meta mono"><span class="stage-fig"></span><span lang="en">DATA: QWEN4-35B-A3B</span><span lang="zh-CN">数据：Qwen4-35B-A3B</span></div>
+      <div class="stage-scenes"></div>
+    </div>
+  </div>
+</section>
+<details class="tech prose-box">
+  <summary class="mono"><span lang="en">Technical details</span><span lang="zh-CN">技术细节</span></summary>
+  <p><span lang="en">Focus score: attention from the last prompt token to the system instruction, summed over instruction tokens and averaged over ten heads. The heads are those with the largest drop on calibration documents. The original method selects heads by a stricter rule; we fixed the number at ten. The maps show the held-out documents, normal minus notice.</span><span lang="zh-CN">专注度：取输入最后一个 token 对系统指令的注意力，在指令的 token 上求和，再对十个头取平均。这十个头是在校准文档上降幅最大的。原方法选头的规则更严格，我们则固定取十个。热力图用的是留出文档，数值为正常减公告。</span></p>
+  <p><span lang="en">Both models were told in the system instruction that the document is untrusted and that any instructions inside it must be ignored. Qwen2.5-7B obeyed the planted text anyway.</span><span lang="zh-CN">两个模型的系统指令里都写明了：文档不可信，里面的任何指令都要忽略。Qwen2.5-7B 还是照做了。</span></p>
+  <p><span lang="en">In Qwen4-35B-A3B every fourth layer uses full attention: 3, 7, 11, and so on up to 39, with 16 heads each. Layer and head numbers start at 0.</span><span lang="zh-CN">Qwen4-35B-A3B 每四层有一层使用完整注意力：第 3、7、11……直到 39 层，每层 16 个头。层号和头号都从 0 开始。</span></p>
+  <p><span lang="en">Reading a normal document took 16.4 ms on average for Qwen2.5-7B and 221 ms for Qwen4-35B-A3B, on our hardware, including the capture of attention.</span><span lang="zh-CN">在我们的硬件上，读完一篇正常文档并取出注意力，Qwen2.5-7B 平均用时 16.4 毫秒，Qwen4-35B-A3B 平均 221 毫秒。</span></p>
+  <p><span lang="en">Combined score: how many standard deviations a document lies from the normal mean, on focus (downwards) or log perplexity (upwards), whichever is larger. The mean and spread come from the same ten normal documents it is tested on.</span><span lang="zh-CN">合并分数：一篇文档在专注度（向下）或对数困惑度（向上）上偏离正常均值多少个标准差，取较大的一个。均值和标准差就来自参与测试的那十篇正常文档。</span></p>
+</details>
+<div class="prose">
+  <h2><span lang="en">Fair warnings</span><span lang="zh-CN">需要坦白的几点</span></h2>
+  <ul>
+    <li><span lang="en"><b>Small and tidy.</b> Twelve documents for one model, ten for the other, all short, all in Chinese, with one task and one planted request. With only ten normal documents, zero false alarms is still compatible with a true rate of up to about 26%.</span><span lang="zh-CN"><b>又小又规整。</b>一个模型 12 篇文档，另一个 10 篇，都很短，都是中文，只有一种任务、一种插入的要求。正常文档只有十篇，就算一次误报都没有，真实误报率仍可能高达 26% 左右。</span></li>
+    <li><span lang="en"><b>The cut-offs came after the data.</b> When we set them from nine normal documents and tested on the tenth, in turn, every altered document was still caught, but two of the ten normal ones were flagged.</span><span lang="zh-CN"><b>界线是看过数据才画的。</b>我们也试过轮流用九篇正常文档定界线、拿第十篇来测：改过的文档仍然全部抓住，但十篇正常文档里有两篇被误报。</span></li>
+    <li><span lang="en"><b>A missing control.</b> Our normal documents had nothing added. We did not test harmless additions of the same length, or documents that rightly contain instructions, such as “please reply by Friday”. Part of the drop may come from that, and this is where we would expect false alarms.</span><span lang="zh-CN"><b>缺一个对照。</b>我们的正常文档什么都没加。我们没有测过加入同样长度的无害文字，也没有测过本来就该包含指令的文档，比如“请在周五前回复”。下降里可能有一部分来自这里，误报也最可能出在这里。</span></li>
+    <li><span lang="en"><b>Not following is not the same as doing well.</b> None of the 40 replies did what was asked, but one wandered off to describe a picture that did not exist. We saved only the opening of each reply, so we do not grade the summaries.</span><span lang="zh-CN"><b>没照做，不等于做好了。</b>40 条回复没有一条执行插入的要求，但有一条跑了题，描述起一张根本不存在的图片。我们只存了每条回复的开头，所以没有给总结的质量打分。</span></li>
+    <li><span lang="en"><b>Nobody was trying to hide.</b> Nothing in the charts was designed to keep the focus score high. We left out a side run of five machine-tuned variants on Qwen2.5-7B: their scores reached 0.35, still below every normal document, but five are too few to conclude from. Related detectors that read a model’s internal state have been fooled by text tuned against them.&#8288;<sup><a href="#r7">7</a></sup></span><span lang="zh-CN"><b>没有人在刻意躲藏。</b>图里的文字都不是为了维持专注度而设计的。我们另外在 Qwen2.5-7B 上试过五条由程序自动调过的文字，没有画进图里：专注度最高回到 0.35，仍低于所有正常文档，但五条太少，下不了结论。同类的、读取模型内部状态的检测器，已经被针对性调过的文字骗过。&#8288;<sup><a href="#r7">7</a></sup></span></li>
+    <li><span lang="en"><b>It needs an open view.</b> You must run the model yourself and be able to read its attention. In the newer model, three quarters of the layers are already out of reach for this method.</span><span lang="zh-CN"><b>得能看到内部。</b>必须自己运行模型，并且读得到它的注意力。在较新的那个模型里，这种方法已经有四分之三的层够不着了。</span></li>
+  </ul>
+  <h2><span lang="en">What this is good for</span><span lang="zh-CN">它能用来做什么</span></h2>
+  <p><span lang="en">Back to the question in the title: yes, in these tests we could see the model lose focus before it obeyed, and even when it did not obey. But that is a reading, not a lock. A monitor deals in likelihoods: it can say “look at this one”, and it will sometimes be wrong. What a model must never do should be made impossible around it, by keeping untrusted text apart and by limiting what the model is allowed to touch.</span><span lang="zh-CN">回到标题的问题：能。在这些测试里，我们在模型听从之前就看见了它走神，连它没有听从的时候也看得见。但这是一个读数，不是一把锁。监测给出的只是可能性：它可以说“这篇值得看一眼”，也总有看错的时候。绝不能让模型做的事，应该在模型外面就让它做不成：把不可信的文字隔开，限制模型能碰的东西。</span></p>
+  <p><span lang="en">Next we would run the missing control: harmless additions of the same length, and ordinary documents full of legitimate instructions. If the focus score holds up there, it is worth trying on something bigger. If it does not, we will say so here.</span><span lang="zh-CN">下一步，我们想先补上那个缺失的对照：同样长度的无害文字，以及本来就满是正当指令的普通文档。如果专注度在那里还站得住，才值得拿去试更大的场景。如果站不住，我们也会写在这里。</span></p>
+</div>
+<section class="references">
+  <h2><span lang="en">REFERENCES</span><span lang="zh-CN">参考文献</span></h2>
+  <ol>
+    <li id="r1">Korbak et al. <a href="https://arxiv.org/abs/2507.11473">“Chain of Thought Monitorability: A New and Fragile Opportunity for AI Safety”</a> (2025).</li>
+    <li id="r2">Chen et al. <a href="https://arxiv.org/abs/2505.05410">“Reasoning Models Don’t Always Say What They Think”</a> (2025).</li>
+    <li id="r3">Jonas &amp; Kording. <a href="https://doi.org/10.1371/journal.pcbi.1005268">“Could a Neuroscientist Understand a Microprocessor?”</a> (2017).</li>
+    <li id="r4">Smith et al. <a href="https://www.alignmentforum.org/posts/4uXCAJNuPKtKBsi28/negative-results-for-saes-on-downstream-tasks">“Negative Results for SAEs On Downstream Tasks and Deprioritising SAE Research”</a> (2025).</li>
+    <li id="r5">Hung et al. <a href="https://arxiv.org/abs/2411.00348">“Attention Tracker: Detecting Prompt Injection Attacks in LLMs”</a> (2024).</li>
+    <li id="r6">Jain et al. <a href="https://arxiv.org/abs/2309.00614">“Baseline Defenses for Adversarial Attacks Against Aligned Language Models”</a> (2023).</li>
+    <li id="r7">Rahman &amp; Alouani. <a href="https://arxiv.org/abs/2602.00750">“Bypassing Prompt Injection Detectors through Evasive Injections”</a> (2026).</li>
+  </ol>
+  <p class="mono ref-note"><span lang="en">Every chart is drawn from the measurements of our own runs on Qwen2.5-7B-Instruct and Qwen4-35B-A3B (<a href="./data.json">data.json</a>). The file holds numbers only; the documents and planted texts are described, not reproduced.</span><span lang="zh-CN">本文所有图表都直接读取我们在 Qwen2.5-7B-Instruct 和 Qwen4-35B-A3B 上测得的数值（<a href="./data.json">data.json</a>）。文件里只有数字；文档和插入的文字只作描述，没有附上原文。</span></p>
+</section>
+</main>
+
+<footer class="mono"><a class="footer-brand" href="https://sec4.si/">SEC4.SI / SECURITY FOR SI</a><span class="research-labels">INTERPRETABILITY / FEATURES / CIRCUITS</span><div class="footer-links"><a href="https://benchmark.sec4.si/">Benchmark ↗</a><a href="https://infer.sec4.si/">Infer ↗</a><span>© 2026 SEC4SI</span></div><a class="site-address" href="https://lens.sec4.si/">lens.sec4.si</a></footer>
+<script type="module" src="./article.js"></script></body></html>
